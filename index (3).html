@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14213d">
+<title>1Dollar Sale - Barcode &amp; Product Manager</title>
+
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--ink:#182230;--muted:#667085;--primary:#14213d;--accent:#fca311;--border:#e4e7ec;--green:#16803c;--red:#d92d20}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--primary);color:white;padding:17px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+header h2{margin:0;font-size:20px}
+header small{color:#ddd}
+nav{display:flex;overflow-x:auto;background:white;border-bottom:1px solid var(--border)}
+nav button{border:0;border-radius:0;background:white;padding:14px;font-weight:bold;white-space:nowrap;color:var(--ink)}
+nav button.active{color:#14213d;border-bottom:3px solid var(--accent)}
+main{max-width:1100px;margin:auto;padding:15px}
+.page{display:none}
+.page.active{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:15px}
+h3{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+input,select{width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:8px;margin:6px 0 12px;font-size:16px;background:white;color:#182230}
+label{font-size:13px;font-weight:bold}
+button{cursor:pointer;border:0;border-radius:8px;padding:11px 14px;font-weight:bold}
+.primary{background:var(--primary);color:white}
+.accent{background:var(--accent);color:#14213d}
+.danger{background:#fee4e2;color:var(--red)}
+.success{background:#dcfae6;color:var(--green)}
+.secondary{background:#eaecf0;color:#344054}
+button:disabled{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:white;border:1px solid var(--border);padding:15px;border-radius:10px}
+.stat strong{font-size:23px;display:block;margin-top:7px}
+table{width:100%;border-collapse:collapse;min-width:600px}
+th,td{text-align:left;border-bottom:1px solid var(--border);padding:10px;font-size:13px}
+.table-wrap{overflow-x:auto}
+.muted{color:var(--muted);font-size:13px}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+#cameraVideo{width:100%;max-height:300px;background:#111;border-radius:10px;margin-bottom:10px}
+.hidden{display:none!important}
+#barcodePreview{max-width:100%;background:white;padding:10px}
+#message{padding:10px;border-radius:8px;display:none;position:sticky;top:5px;z-index:10}
+#message.show{display:block}
+footer{text-align:center;padding:20px;color:var(--muted);font-size:12px}
+@media(max-width:500px){header h2{font-size:17px}main{padding:10px}}
+#printArea{display:none}
+@page{margin:0}
+@media print{
+  body{background:white}
+  body > *:not(#printArea){display:none!important}
+  html,body{margin:0;padding:0}
+  #printArea{display:block;width:72mm;margin:0;padding:2mm;color:#000;font-size:13px;overflow-wrap:anywhere}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div>
+    <h2>1Dollar Sale</h2>
+    <small>Barcode &amp; Product Manager</small>
+  </div>
+  <strong>ADMIN</strong>
+</header>
+
+<nav>
+  <button class="active" data-page="dashboard">Dashboard</button>
+  <button data-page="products">Products</button>
+  <button data-page="add">Add Product</button>
+  <button data-page="sales">Sales</button>
+  <button data-page="scanner">Scanner</button>
+</nav>
+
+<main>
+
+<div id="message"></div>
+
+<section id="dashboard" class="page active">
+  <div class="card">
+    <h3>Dashboard</h3>
+    <div class="stats">
+      <div class="stat">Total Products<strong id="totalProducts">0</strong></div>
+      <div class="stat">Total Stock<strong id="totalStock">0</strong></div>
+      <div class="stat">Stock Value<strong id="stockValue">Rs. 0</strong></div>
+      <div class="stat">Total Sales<strong id="totalSales">Rs. 0</strong></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Quick Actions</h3>
+    <div class="actions">
+      <button class="primary" onclick="openAddPage()">Add Product</button>
+      <button class="accent" onclick="showPage('scanner')">Open Scanner</button>
+      <button class="secondary" onclick="showPage('products')">View Products</button>
+    </div>
+  </div>
+</section>
+
+<section id="products" class="page">
+  <div class="card">
+    <h3>Product Inventory</h3>
+    <input id="searchProduct" placeholder="Search product or barcode..." oninput="renderProducts()">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Product</th><th>Barcode</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead>
+        <tbody id="productRows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="add" class="page">
+  <div class="card">
+    <h3 id="formTitle">Add New Product</h3>
+    <form id="productForm">
+      <input type="hidden" id="editId">
+
+      <label for="productName">Product Name</label>
+      <input id="productName" required placeholder="Enter product name">
+
+      <div class="grid">
+        <div>
+          <label for="productPrice">Price (Rs.)</label>
+          <input id="productPrice" type="number" min="0" step="0.01" required>
+        </div>
+        <div>
+          <label for="productQty">Quantity / Stock</label>
+          <input id="productQty" type="number" min="0" step="1" required>
+        </div>
+      </div>
+
+      <label for="productBarcode">Barcode</label>
+      <input id="productBarcode" placeholder="Enter or generate barcode">
+
+      <div class="actions">
+        <button type="button" class="secondary" onclick="generateBarcode()">Generate Barcode</button>
+      </div>
+
+      <div style="margin-top:15px"><svg id="barcodePreview"></svg></div>
+
+      <div class="actions">
+        <button type="submit" class="primary">Save Product</button>
+        <button type="button" class="secondary" onclick="resetForm()">Clear Form</button>
+        <button type="button" class="accent" onclick="printFormBarcode()">Print Barcode</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section id="sales" class="page">
+  <div class="card">
+    <h3>New Sale</h3>
+    <label for="saleBarcode">Scan or enter barcode</label>
+    <input id="saleBarcode" placeholder="Product barcode">
+    <button class="primary" onclick="addSaleByBarcode()">Add to Sale</button>
+
+    <div class="table-wrap" style="margin-top:15px">
+      <table>
+        <thead><tr><th>Product</th><th>Price</th><th>Quantity</th><th>Total</th><th>Remove</th></tr></thead>
+        <tbody id="saleRows"></tbody>
+      </table>
+    </div>
+
+    <h3 id="saleTotal">Total: Rs. 0</h3>
+    <button class="success" id="completeButton" onclick="completeSale()">Complete Sale</button>
+    <button class="secondary" onclick="clearCart()">Clear Sale</button>
+    <button class="accent" onclick="printLastSlip()">Print Last Slip</button>
+  </div>
+
+  <div class="card">
+    <h3>Previous Sales</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sale ID</th><th>Date</th><th>Amount</th><th>Receipt</th></tr></thead>
+        <tbody id="historyRows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="scanner" class="page">
+  <div class="card">
+    <h3>Barcode Scanner</h3>
+    <p class="muted">Camera scanner ke liye camera permission allow karein.</p>
+
+    <video id="cameraVideo" class="hidden" autoplay playsinline muted></video>
+
+    <div class="actions">
+      <button class="primary" id="startCamera">Start Camera</button>
+      <button class="danger" id="stopCamera">Stop Camera</button>
+    </div>
+
+    <label for="photoScan">Live camera na chale to barcode ki photo lein</label>
+    <input type="file" id="photoScan" accept="image/*" capture="environment">
+
+    <label for="scannedCode">Scanned Barcode</label>
+    <input id="scannedCode" placeholder="Barcode result" readonly>
+
+    <div class="actions">
+      <button class="accent" onclick="useScannedCode()">Use in Sale</button>
+      <button class="secondary" onclick="useScannedProduct()">Find Product</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>1Dollar Sale - Product &amp; Inventory Management</footer>
+
+<div id="printArea"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let db;
+let products=[];
+let cart=[];
+let zxingReader=null;
+let scanActive=false;
+let zxingLoadPromise=null;
+let saving=false;
+let messageTimer=null;
+
+const DB_NAME='OneDollarSaleDB';
+const PRODUCT_STORE='products';
+const SALES_STORE='sales';
+const ZXING_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+
+function message(text,type='success'){
+  const box=$('message');
+  box.textContent=text;
+  box.className='show';
+  box.style.background=type==='error'?'#fee4e2':'#dcfae6';
+  box.style.color=type==='error'?'#b42318':'#067647';
+  clearTimeout(messageTimer);
+  messageTimer=setTimeout(()=>box.className='',3500);
+}
+
+/* ---------- Database ---------- */
+
+function createStores(database){
+  [PRODUCT_STORE,SALES_STORE].forEach(name=>{
+    if(!database.objectStoreNames.contains(name)){
+      database.createObjectStore(name,{keyPath:'id'});
+    }
+  });
+}
+
+function openDatabase(version){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB_NAME,version);
+    request.onupgradeneeded=()=>createStores(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      db=request.result;
+      db.onversionchange=()=>db.close();
+      const missing=[PRODUCT_STORE,SALES_STORE].some(n=>!db.objectStoreNames.contains(n));
+      if(missing){
+        const next=db.version+1;
+        db.close();
+        openDatabase(next).then(resolve,reject);
+      }else{
+        resolve(db);
+      }
+    };
+  });
+}
+
+function getAll(storeName){
+  return new Promise((resolve,reject)=>{
+    const request=db.transaction(storeName,'readonly').objectStore(storeName).getAll();
+    request.onsuccess=()=>resolve(request.result||[]);
+    request.onerror=()=>reject(request.error);
+  });
+}
+
+function transactionDone(tx){
+  return new Promise((resolve,reject)=>{
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error);
+  });
+}
+
+function saveProduct(product){
+  const tx=db.transaction(PRODUCT_STORE,'readwrite');
+  tx.objectStore(PRODUCT_STORE).put(product);
+  return transactionDone(tx);
+}
+
+function deleteProduct(id){
+  const tx=db.transaction(PRODUCT_STORE,'readwrite');
+  tx.objectStore(PRODUCT_STORE).delete(id);
+  return transactionDone(tx);
+}
+
+async function refresh(){
+  products=await getAll(PRODUCT_STORE);
+  renderProducts();
+  updateDashboard();
+  await renderHistory();
+}
+
+/* ---------- Navigation ---------- */
+
+function showPage(page){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  $(page).classList.add('active');
+  const btn=document.querySelector('[data-page="'+page+'"]');
+  if(btn)btn.classList.add('active');
+
+  if(page!=='scanner')stopCamera();
+  if(page==='products')renderProducts();
+  if(page==='sales'){renderHistory();$('saleBarcode').focus();}
+  if(page==='dashboard')updateDashboard();
+}
+
+function openAddPage(){
+  resetForm();
+  showPage('add');
+}
+
+document.querySelectorAll('nav button').forEach(button=>{
+  button.addEventListener('click',()=>{
+    if(button.dataset.page==='add')openAddPage();
+    else showPage(button.dataset.page);
+  });
+});
+
+/* ---------- Products ---------- */
+
+function generateBarcode(){
+  $('productBarcode').value='200'+Date.now().toString().slice(-10);
+  updateBarcodePreview();
+}
+
+function drawBarcode(selector,code,height){
+  if(typeof JsBarcode!=='function')return false;
+  try{
+    JsBarcode(selector,code,{format:'CODE128',width:2,height,displayValue:true});
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+function updateBarcodePreview(){
+  const code=$('productBarcode').value.trim();
+  if(!code||!drawBarcode('#barcodePreview',code,65)){
+    $('barcodePreview').innerHTML='';
+    $('barcodePreview').removeAttribute('width');
+    $('barcodePreview').removeAttribute('height');
+    $('barcodePreview').removeAttribute('viewBox');
+    $('barcodePreview').removeAttribute('style');
+  }
+}
+
+$('productBarcode').addEventListener('input',updateBarcodePreview);
+
+/* A USB scanner presses Enter; do not submit the form yet */
+$('productBarcode').addEventListener('keydown',e=>{
+  if(e.key==='Enter')e.preventDefault();
+});
+
+$('productForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(saving)return;
+
+  const id=$('editId').value||String(Date.now());
+  const name=$('productName').value.trim();
+  const price=Number($('productPrice').value);
+  const qty=Number($('productQty').value);
+  const barcode=$('productBarcode').value.trim();
+
+  if(!name||!barcode||!(price>=0)||!Number.isInteger(qty)||qty<0){
+    message('Please enter valid product details','error');
+    return;
+  }
+  if(!/^[\x20-\x7E]+$/.test(barcode)){
+    message('Barcode: use English letters, numbers and symbols only','error');
+    return;
+  }
+  if(products.some(p=>p.barcode===barcode&&String(p.id)!==id)){
+    message('This barcode already exists','error');
+    return;
+  }
+
+  const old=products.find(p=>String(p.id)===id);
+  const product={...(old||{}),id,name,price,qty,barcode,updatedAt:new Date().toISOString()};
+
+  saving=true;
+  try{
+    await saveProduct(product);
+    await refresh();
+    resetForm();
+    message('Product saved successfully');
+    showPage('products');
+  }catch(error){
+    message('Could not save product: '+error.message,'error');
+  }finally{
+    saving=false;
+  }
+});
+
+function resetForm(){
+  $('productForm').reset();
+  $('editId').value='';
+  $('formTitle').textContent='Add New Product';
+  updateBarcodePreview();
+}
+
+function editProduct(id){
+  const p=products.find(x=>String(x.id)===String(id));
+  if(!p)return;
+  $('editId').value=p.id;
+  $('productName').value=p.name;
+  $('productPrice').value=p.price;
+  $('productQty').value=p.qty;
+  $('productBarcode').value=p.barcode;
+  $('formTitle').textContent='Edit Product';
+  updateBarcodePreview();
+  showPage('add');
+}
+
+async function removeProduct(id){
+  if(!confirm('Delete this product?'))return;
+  try{
+    await deleteProduct(id);
+    cart=cart.filter(x=>x.id!==id);
+    renderCart();
+    await refresh();
+    message('Product deleted');
+  }catch(e){
+    message('Delete failed','error');
+  }
+}
+
+function renderProducts(){
+  const query=$('searchProduct').value.trim().toLowerCase();
+  const filtered=products.filter(p=>
+    String(p.name).toLowerCase().includes(query)||
+    String(p.barcode).toLowerCase().includes(query)
+  );
+
+  $('productRows').innerHTML=filtered.map(p=>`
+    <tr>
+      <td>${escapeHTML(p.name)}</td>
+      <td>${escapeHTML(p.barcode)}</td>
+      <td>Rs. ${Number(p.price).toFixed(2)}</td>
+      <td>${Number(p.qty)}</td>
+      <td>
+        <div class="actions">
+          <button class="secondary" onclick="editProduct('${escapeJS(p.id)}')">Edit</button>
+          <button class="danger" onclick="removeProduct('${escapeJS(p.id)}')">Delete</button>
+          <button class="accent" onclick="printLabel('${escapeJS(p.id)}')">Print Barcode</button>
+        </div>
+      </td>
+    </tr>
+  `).join('')||'<tr><td colspan="5">No products found</td></tr>';
+}
+
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g,c=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[c]);
+}
+
+function escapeJS(value){
+  return escapeHTML(String(value).replace(/\\/g,'\\\\').replace(/'/g,"\\'"));
+}
+
+function printLabel(id){
+  const p=products.find(x=>String(x.id)===String(id));
+  if(p)printBarcodes(p.name,p.price,p.barcode);
+}
+
+function printFormBarcode(){
+  const name=$('productName').value.trim();
+  const price=$('productPrice').value;
+  const code=$('productBarcode').value.trim();
+  if(!name||price===''||!code){
+    message('Enter name, price and barcode first','error');
+    return;
+  }
+  printBarcodes(name,price,code);
+}
+
+function printBarcodes(name,price,code){
+  const answer=prompt('How many barcode labels? (1-100)','1');
+  if(answer===null)return;
+  const copies=Number(answer);
+  if(!Number.isInteger(copies)||copies<1||copies>100){
+    message('Enter a number from 1 to 100','error');
+    return;
+  }
+
+  $('printArea').innerHTML=Array.from({length:copies},()=>`
+    <div style="display:block;width:100%;text-align:center;border-bottom:1px dashed #000;padding:2mm 0;break-inside:avoid">
+      <strong>${escapeHTML(name)}</strong><br>
+      <svg class="labelBarcode" style="max-width:100%"></svg><br>
+      <strong>Rs. ${Number(price).toFixed(2)}</strong>
+    </div>
+  `).join('');
+
+  if(!drawBarcode('.labelBarcode',code,55)){
+    message('Barcode could not be drawn. Check internet and barcode.','error');
+    return;
+  }
+  window.print();
+}
+
+function updateDashboard(){
+  $('totalProducts').textContent=products.length;
+  $('totalStock').textContent=products.reduce((s,p)=>s+Number(p.qty||0),0);
+  const value=products.reduce((s,p)=>s+Number(p.price||0)*Number(p.qty||0),0);
+  $('stockValue').textContent='Rs. '+value.toFixed(2);
+}
+
+/* ---------- Sales ---------- */
+
+function findProduct(barcode){
+  return products.find(p=>String(p.barcode)===String(barcode));
+}
+
+function addSaleByBarcode(){
+  if(saving)return;
+  const code=$('saleBarcode').value.trim();
+  const product=findProduct(code);
+
+  if(!product){message('Product not found','error');return;}
+  if(Number(product.qty)<=0){message('Out of stock','error');return;}
+
+  const item=cart.find(x=>x.id===product.id);
+  if(item){
+    if(item.quantity>=Number(product.qty)){message('Not enough stock','error');return;}
+    item.quantity++;
+  }else{
+    cart.push({id:product.id,name:product.name,price:Number(product.price),quantity:1});
+  }
+
+  $('saleBarcode').value='';
+  renderCart();
+}
+
+$('saleBarcode').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){e.preventDefault();addSaleByBarcode();}
+});
+
+function renderCart(){
+  $('saleRows').innerHTML=cart.map((item,i)=>`
+    <tr>
+      <td>${escapeHTML(item.name)}</td>
+      <td>Rs. ${item.price.toFixed(2)}</td>
+      <td>
+        <button class="secondary" onclick="changeCartQty(${i},-1)">-</button>
+        ${item.quantity}
+        <button class="secondary" onclick="changeCartQty(${i},1)">+</button>
+      </td>
+      <td>Rs. ${(item.price*item.quantity).toFixed(2)}</td>
+      <td><button class="danger" onclick="removeCartItem(${i})">X</button></td>
+    </tr>
+  `).join('');
+
+  const total=cart.reduce((s,x)=>s+x.price*x.quantity,0);
+  $('saleTotal').textContent='Total: Rs. '+total.toFixed(2);
+}
+
+function changeCartQty(index,amount){
+  const item=cart[index];
+  if(!item||saving)return;
+  const product=products.find(p=>p.id===item.id);
+  const next=item.quantity+amount;
+
+  if(next<=0)cart.splice(index,1);
+  else if(product&&next<=Number(product.qty))item.quantity=next;
+  else message('Not enough stock','error');
+
+  renderCart();
+}
+
+function removeCartItem(index){
+  if(saving)return;
+  cart.splice(index,1);
+  renderCart();
+}
+
+function clearCart(){
+  if(saving)return;
+  cart=[];
+  renderCart();
+}
+
+async function completeSale(){
+  if(saving)return;
+  if(!cart.length){message('Cart is empty','error');return;}
+
+  saving=true;
+  $('completeButton').disabled=true;
+  let sale=null;
+
+  try{
+    products=await getAll(PRODUCT_STORE);
+    for(const item of cart){
+      const product=products.find(p=>p.id===item.id);
+      if(!product||Number(product.qty)<item.quantity){
+        message('Stock changed. Please check cart.','error');
+        return;
+      }
+    }
+
+    sale={
+      id:String(Date.now()),
+      date:new Date().toISOString(),
+      items:cart.map(x=>({...x})),
+      total:cart.reduce((s,x)=>s+x.price*x.quantity,0)
+    };
+
+    const tx=db.transaction([PRODUCT_STORE,SALES_STORE],'readwrite');
+    const done=transactionDone(tx);
+    for(const item of cart){
+      const product=products.find(p=>p.id===item.id);
+      tx.objectStore(PRODUCT_STORE).put({...product,qty:Number(product.qty)-item.quantity});
+    }
+    tx.objectStore(SALES_STORE).put(sale);
+    await done;
+
+    cart=[];
+    renderCart();
+    await refresh();
+    message('Sale completed successfully');
+    printReceipt(sale);
+  }catch(e){
+    message('Sale error: '+e.message,'error');
+  }finally{
+    saving=false;
+    $('completeButton').disabled=false;
+  }
+}
+
+function printReceipt(sale){
+  $('printArea').innerHTML=`
+    <div style="width:100%;font-family:Arial">
+      <h2 style="text-align:center">1Dollar Sale</h2>
+      <p>Receipt: ${escapeHTML(sale.id)}</p>
+      <p>${new Date(sale.date).toLocaleString()}</p>
+      <hr>
+      ${sale.items.map(i=>`
+        <p>${escapeHTML(i.name)} × ${Number(i.quantity)}
+        <span style="float:right">Rs. ${(i.price*i.quantity).toFixed(2)}</span></p>
+      `).join('')}
+      <hr>
+      <h3>Total: Rs. ${Number(sale.total).toFixed(2)}</h3>
+      <p style="text-align:center">Thank you!</p>
+    </div>
+  `;
+  window.print();
+}
+
+async function renderHistory(){
+  const sales=await getAll(SALES_STORE);
+  sales.sort((a,b)=>new Date(b.date)-new Date(a.date));
+
+  $('totalSales').textContent='Rs. '+sales.reduce((s,x)=>s+Number(x.total),0).toFixed(2);
+
+  $('historyRows').innerHTML=sales.map(s=>`
+    <tr>
+      <td>${escapeHTML(s.id)}</td>
+      <td>${new Date(s.date).toLocaleString()}</td>
+      <td>Rs. ${Number(s.total).toFixed(2)}</td>
+      <td><button class="secondary" onclick="reprintSale('${escapeJS(s.id)}')">Print Slip</button></td>
+    </tr>
+  `).join('')||'<tr><td colspan="4">No sales yet</td></tr>';
+}
+
+async function printLastSlip(){
+  const sales=await getAll(SALES_STORE);
+  if(!sales.length){message('No sales yet','error');return;}
+  sales.sort((a,b)=>new Date(b.date)-new Date(a.date));
+  printReceipt(sales[0]);
+}
+
+async function reprintSale(id){
+  const sales=await getAll(SALES_STORE);
+  const sale=sales.find(s=>String(s.id)===String(id));
+  if(sale)printReceipt(sale);
+}
+
+/* ---------- Camera scanner ---------- */
+
+function loadZXing(){
+  if(window.ZXing)return Promise.resolve();
+  if(zxingLoadPromise)return zxingLoadPromise;
+
+  zxingLoadPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src=ZXING_URL;
+    script.onload=resolve;
+    script.onerror=()=>{
+      script.remove();
+      zxingLoadPromise=null;
+      reject(new Error('Scanner library did not load. Check internet.'));
+    };
+    document.head.appendChild(script);
+  });
+  return zxingLoadPromise;
+}
+
+async function startCamera(){
+  if(scanActive)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    message('Camera needs HTTPS (or localhost) and a supported browser','error');
+    return;
+  }
+  scanActive=true;
+
+  try{
+    await loadZXing();
+    if(!scanActive)return;
+
+    const reader=new ZXing.BrowserMultiFormatReader();
+    zxingReader=reader;
+    $('cameraVideo').classList.remove('hidden');
+
+    await reader.decodeFromConstraints(
+      {video:{facingMode:{ideal:'environment'}},audio:false},
+      $('cameraVideo'),
+      result=>{
+        if(!result||!scanActive||zxingReader!==reader)return;
+        $('scannedCode').value=result.getText();
+        if(navigator.vibrate)navigator.vibrate(100);
+        message('Barcode scanned');
+        stopCamera();
+      }
+    );
+    if(!scanActive||zxingReader!==reader)reader.reset();
+  }catch(e){
+    stopCamera();
+    message('Camera error: '+e.message,'error');
+  }
+}
+
+function stopCamera(){
+  scanActive=false;
+  if(zxingReader){
+    zxingReader.reset();
+    zxingReader=null;
+  }
+  const video=$('cameraVideo');
+  if(video.srcObject){
+    video.srcObject.getTracks().forEach(t=>t.stop());
+    video.srcObject=null;
+  }
+  video.classList.add('hidden');
+}
+
+$('startCamera').addEventListener('click',startCamera);
+$('stopCamera').addEventListener('click',stopCamera);
+
+function useScannedCode(){
+  const code=$('scannedCode').value.trim();
+  if(!code){message('Scan a barcode first','error');return;}
+  showPage('sales');
+  $('saleBarcode').value=code;
+  addSaleByBarcode();
+}
+
+function useScannedProduct(){
+  const code=$('scannedCode').value.trim();
+  if(!code){message('Scan a barcode first','error');return;}
+
+  if(findProduct(code)){
+    $('searchProduct').value=code;
+    showPage('products');
+  }else{
+    openAddPage();
+    $('productBarcode').value=code;
+    updateBarcodePreview();
+    message('New barcode. Add the product details.');
+  }
+}
+
+/* ---------- Photo scan (backup) ---------- */
+
+$('photoScan').addEventListener('change',async e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  stopCamera();
+  const url=URL.createObjectURL(file);
+  try{
+    await loadZXing();
+    const img=new Image();
+    img.src=url;
+    await img.decode();
+    const scale=Math.min(1,1200/Math.max(img.width,img.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.round(img.width*scale);
+    canvas.height=Math.round(img.height*scale);
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    const result=await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(canvas.toDataURL('image/png'));
+    $('scannedCode').value=result.getText();
+    message('Barcode scanned');
+  }catch(err){
+    $('scannedCode').value='';
+    message(window.ZXing?'Barcode nahi parha gaya. Saaf aur qareeb se photo lein.':'Internet check karein','error');
+  }finally{
+    URL.revokeObjectURL(url);
+    e.target.value='';
+  }
+});
+
+/* ---------- Start ---------- */
+
+(async function init(){
+  try{
+    await openDatabase();
+    await refresh();
+    renderCart();
+  }catch(e){
+    message('Database could not open: '+(e&&e.message),'error');
+  }
+})();
+</script>
+</body>
+</html>
